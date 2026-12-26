@@ -320,7 +320,7 @@ char *string_desc_itf[4] = {0};
 char const *string_desc_arr [] = {
     (const char[]) { 0x09, 0x04 }, // 0: Supported language : English (0x0409)
     "LibreKeys",                   // 1: Manufacturer
-    "One",                         // 2: Product
+    USB_PRODUCT_NAME,              // 2: Product
     "11223344",                    // 3: Serials, should use chip ID
     "Config"                       // 4: Vendor Interfaces
     , "HID Interface"
@@ -338,7 +338,62 @@ tinyusb_config_t tusb_cfg = {
     .configuration_descriptor = desc_config,
 };
 #else
-static uint16_t _desc_str[32];
+static uint16_t _desc_str[64];
+
+/* USB string descriptors are UTF-16LE. Convert UTF-8 source strings
+   (the product name may be set to any UTF-8 text) and truncate only at
+   code-unit boundaries. */
+static uint8_t utf8_to_utf16(const char *str, uint16_t *out, uint8_t max_chars) {
+    const uint8_t *p = (const uint8_t *) str;
+    size_t len = strlen(str);
+    size_t i = 0;
+    uint8_t count = 0;
+
+    while (i < len && count < max_chars) {
+        uint32_t cp;
+        uint8_t c = p[i];
+        if (c < 0x80) {
+            cp = c;
+            i += 1;
+        }
+        else if ((c & 0xE0) == 0xC0 && i + 1 < len && (p[i + 1] & 0xC0) == 0x80) {
+            cp = ((uint32_t) (c & 0x1F) << 6) | (p[i + 1] & 0x3F);
+            i += 2;
+        }
+        else if ((c & 0xF0) == 0xE0 && i + 2 < len &&
+                 (p[i + 1] & 0xC0) == 0x80 && (p[i + 2] & 0xC0) == 0x80) {
+            cp = ((uint32_t) (c & 0x0F) << 12) |
+                 ((uint32_t) (p[i + 1] & 0x3F) << 6) |
+                 (p[i + 2] & 0x3F);
+            i += 3;
+        }
+        else if ((c & 0xF8) == 0xF0 && i + 3 < len &&
+                 (p[i + 1] & 0xC0) == 0x80 && (p[i + 2] & 0xC0) == 0x80 &&
+                 (p[i + 3] & 0xC0) == 0x80) {
+            cp = ((uint32_t) (c & 0x07) << 18) |
+                 ((uint32_t) (p[i + 1] & 0x3F) << 12) |
+                 ((uint32_t) (p[i + 2] & 0x3F) << 6) |
+                 (p[i + 3] & 0x3F);
+            i += 4;
+        }
+        else {
+            i += 1;
+            continue;
+        }
+        if (cp <= 0xFFFF) {
+            out[count++] = (uint16_t) cp;
+        }
+        else if (cp <= 0x10FFFF) {
+            if (count + 1 >= max_chars) {
+                break;
+            }
+            cp -= 0x10000;
+            out[count++] = (uint16_t) (0xD800 | (cp >> 10));
+            out[count++] = (uint16_t) (0xDC00 | (cp & 0x3FF));
+        }
+    }
+    return count;
+}
 
 uint16_t const *tud_descriptor_string_cb(uint8_t index, uint16_t langid) {
     (void) langid;
@@ -373,19 +428,14 @@ uint16_t const *tud_descriptor_string_cb(uint8_t index, uint16_t langid) {
         uint8_t buff_avail = sizeof(_desc_str) / sizeof(_desc_str[0]) - 1;
         if (index >= 4) {
             const char *product = phy_data.usb_product_present ? phy_data.usb_product : string_desc_arr[2];
-            uint8_t len = (uint8_t)MIN(strlen(product), buff_avail);
-            for (size_t ix = 0; ix < len; chr_count++, ix++) {
-                _desc_str[1 + chr_count] = product[ix];
-            }
-            buff_avail -= len;
+            chr_count += utf8_to_utf16(product, &_desc_str[1 + chr_count], buff_avail);
+            buff_avail -= chr_count;
             if (buff_avail > 0) {
                 _desc_str[1 + chr_count++] = ' ';
                 buff_avail--;
             }
         }
-        for (size_t ix = 0; ix < MIN(strlen(str), buff_avail); chr_count++, ix++) {
-            _desc_str[1 + chr_count] = str[ix];
-        }
+        chr_count += utf8_to_utf16(str, &_desc_str[1 + chr_count], buff_avail);
     }
 
     _desc_str[0] = (TUSB_DESC_STRING << 8) | (2 * chr_count + 2);

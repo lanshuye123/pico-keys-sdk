@@ -73,6 +73,9 @@ if(NOT DEFINED USB_PID)
 endif()
 add_definitions(-DUSB_PID=${USB_PID})
 
+set(USB_PRODUCT_NAME "One" CACHE STRING "USB product name (UTF-8 supported)")
+add_definitions(-DUSB_PRODUCT_NAME="${USB_PRODUCT_NAME}")
+
 if(NOT DEFINED DEBUG_APDU)
     set(DEBUG_APDU 0)
 endif()
@@ -107,6 +110,7 @@ else()
 endif()
 
 message(STATUS "USB VID/PID:\t\t\t ${USB_VID}:${USB_PID}")
+message(STATUS "USB product name:\t\t ${USB_PRODUCT_NAME}")
 
 if(NOT ESP_PLATFORM)
     set(NEED_UPDATE OFF)

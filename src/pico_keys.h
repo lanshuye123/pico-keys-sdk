@@ -20,6 +20,12 @@
 
 #define MBEDTLS_ALLOW_PRIVATE_ACCESS
 
+/* Product name shown in the USB string descriptor. It is UTF-8 encoded and
+   can be overridden at configure time with -DUSB_PRODUCT_NAME="...". */
+#ifndef USB_PRODUCT_NAME
+#define USB_PRODUCT_NAME "One"
+#endif
+
 #if defined(PICO_RP2040) || defined(PICO_RP2350)
 #define PICO_PLATFORM
 #endif

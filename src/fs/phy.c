@@ -167,7 +167,19 @@ int phy_unserialize_data(const uint8_t *data, uint16_t len, phy_data_t *phy) {
 
 int phy_init() {
     memset(&phy_data, 0, sizeof(phy_data_t));
-    return phy_load();
+    int ret = phy_load();
+    /* Earlier firmware defaults were persisted into EF_PHY when a device was
+       commissioned. Ignore those legacy default product names so the new
+       compiled-in product name is shown; user-chosen names are preserved. */
+    if (phy_data.usb_product_present &&
+        (strcmp(phy_data.usb_product, USB_PRODUCT_NAME) == 0 ||
+         strcmp(phy_data.usb_product, "One") == 0 ||
+         strcmp(phy_data.usb_product, "Pico Key") == 0 ||
+         strcmp(phy_data.usb_product, "LibreKeys security key") == 0 ||
+         strcmp(phy_data.usb_product, "Pico HSM") == 0)) {
+        phy_data.usb_product_present = false;
+    }
+    return ret;
 }
 
 int phy_save() {
