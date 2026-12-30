@@ -33,6 +33,9 @@
 #ifndef USB_PID
 #define USB_PID   0x619B
 #endif
+#ifndef USB_MANUFACTURER_NAME
+#define USB_MANUFACTURER_NAME "LibreKeys"
+#endif
 
 #if defined(PICO_PLATFORM) || defined(ESP_PLATFORM)
 #define USB_BCD   0x0210
@@ -319,7 +322,7 @@ uint8_t const *tud_descriptor_bos_cb(void) {
 char *string_desc_itf[4] = {0};
 char const *string_desc_arr [] = {
     (const char[]) { 0x09, 0x04 }, // 0: Supported language : English (0x0409)
-    "LibreKeys",                   // 1: Manufacturer
+    USB_MANUFACTURER_NAME,         // 1: Manufacturer
     USB_PRODUCT_NAME,              // 2: Product
     "11223344",                    // 3: Serials, should use chip ID
     "Config"                       // 4: Vendor Interfaces

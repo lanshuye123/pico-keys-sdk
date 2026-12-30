@@ -122,6 +122,15 @@ if(NOT ESP_PLATFORM)
         message(STATUS "EdDSA support:\t\t disabled")
     endif(ENABLE_EDDSA)
 
+    option(SHIELD_ALLOW_SDK_UPDATE "Allow updating vendored mbedTLS from git" OFF)
+    if(NOT SHIELD_ALLOW_SDK_UPDATE)
+        message(STATUS "mbedTLS source update check:\t skipped (vendored tree)")
+        if(ENABLE_EDDSA)
+            message(WARNING "EdDSA is enabled with a vendored mbedTLS tree; make sure that tree is the mbedtls-3.6-eddsa checkout.")
+            add_definitions(-DMBEDTLS_ECP_DP_ED25519_ENABLED=1 -DMBEDTLS_ECP_DP_ED448_ENABLED=1 -DMBEDTLS_EDDSA_C=1 -DMBEDTLS_SHA3_C=1)
+        endif()
+    else()
+
     set(MBEDTLS_PATH "${CMAKE_SOURCE_DIR}/pico-keys-sdk/mbedtls")
     execute_process(
         COMMAND git config --global --add safe.directory ${MBEDTLS_PATH}
@@ -214,6 +223,7 @@ if(NOT ESP_PLATFORM)
         endif()
     else()
         message(STATUS "mbedTLS source code is up to date.")
+    endif()
     endif()
 endif(NOT ESP_PLATFORM)
 

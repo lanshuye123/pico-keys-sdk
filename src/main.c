@@ -45,6 +45,14 @@
 #include "apdu.h"
 #include "usb.h"
 #include "mbedtls/sha256.h"
+#if defined(SHIELD_UI) && SHIELD_UI
+#include "shield_hw.h"
+#include "shield_ui.h"
+#endif
+
+#ifndef SHIELD_CANCEL_HOLD_MS
+#define SHIELD_CANCEL_HOLD_MS 1200u
+#endif
 
 extern void do_flash();
 extern void low_flash_init();
@@ -222,15 +230,24 @@ bool wait_button() {
         button_timeout = 15000;
     }
 #endif
+#if defined(SHIELD_UI) && SHIELD_UI && defined(SHIELD_FORCE_CONFIRM) && SHIELD_FORCE_CONFIRM
+    /* This build is meant to behave like a banking token: a configured
+       up_btn=0 must not silently remove the second-factor confirmation. */
+    button_timeout = 15000;
+#endif
     if (button_timeout == 0) {
         return false;
     }
     uint32_t start_button = board_millis();
     bool timeout = false;
+    bool hold_cancel = false;
     cancel_button = false;
     uint32_t led_mode = led_get_mode();
     led_set_mode(MODE_BUTTON);
     req_button_pending = true;
+#if defined(SHIELD_UI) && SHIELD_UI
+    shield_ui_confirm_begin(button_timeout);
+#endif
     while (picok_board_button_read() == false && cancel_button == false) {
         execute_tasks();
         //sleep_ms(10);
@@ -240,18 +257,45 @@ bool wait_button() {
         }
     }
     if (!timeout) {
+#if defined(SHIELD_UI) && SHIELD_UI && SHIELD_CANCEL_HOLD_MS > 0
+        uint32_t press_start = board_millis();
+#endif
         while (picok_board_button_read() == true && cancel_button == false) {
             execute_tasks();
             //sleep_ms(10);
+#if defined(SHIELD_UI) && SHIELD_UI && SHIELD_CANCEL_HOLD_MS > 0
+            if (board_millis() - press_start >= SHIELD_CANCEL_HOLD_MS) {
+                hold_cancel = true;
+                break;
+            }
+#endif
             if (start_button + 15000 < board_millis()) { /* timeout */
                 timeout = true;
                 break;
             }
         }
+        if (hold_cancel) {
+            /* Do not let the next request interpret the still-held button as
+               an immediate confirmation.  Wait for release, but do not make
+               the host wait forever if the button is stuck. */
+#if defined(SHIELD_UI) && SHIELD_UI
+            shield_ui_confirm_end(SHIELD_UI_RESULT_CANCELED);
+#endif
+            uint32_t release_start = board_millis();
+            while (picok_board_button_read() == true &&
+                   board_millis() - release_start < 5000u) {
+                execute_tasks();
+            }
+        }
     }
     led_set_mode(led_mode);
     req_button_pending = false;
-    return timeout || cancel_button;
+#if defined(SHIELD_UI) && SHIELD_UI
+    shield_ui_confirm_end(timeout ? SHIELD_UI_RESULT_TIMEOUT :
+                          ((cancel_button || hold_cancel) ? SHIELD_UI_RESULT_CANCELED :
+                           SHIELD_UI_RESULT_CONFIRMED));
+#endif
+    return timeout || cancel_button || hold_cancel;
 }
 
 __attribute__((weak)) int picokey_init() {
@@ -308,6 +352,9 @@ void execute_tasks()
 #endif
     usb_task();
     led_blinking_task();
+#if defined(SHIELD_UI) && SHIELD_UI && !defined(ENABLE_EMULATION)
+    shield_ui_task();
+#endif
 }
 
 void core0_loop() {
@@ -371,6 +418,11 @@ int main(void) {
 
 #else
     emul_init("127.0.0.1", 35963);
+#endif
+
+#if defined(SHIELD_UI) && SHIELD_UI && !defined(ENABLE_EMULATION)
+    shield_hw_init();
+    shield_hw_boot_animation();
 #endif
 
     random_init();
